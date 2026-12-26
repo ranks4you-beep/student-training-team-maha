@@ -14,11 +14,11 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Student Training Certificate Sender")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
 namespace CertificateSender {
  public class Participant { public string id {get;set;} public string name {get;set;} public string email {get;set;} public string filename {get;set;} }
  public class Manifest { public string package_id {get;set;} public string token {get;set;} public string sender {get;set;} public string title {get;set;} public string expires_at {get;set;} public Participant[] rows {get;set;} }
- public class Result { public string id {get;set;} public string status {get;set;} }
+ public class Result { public string id {get;set;} public string status {get;set;} public string diagnostic {get;set;} }
  public class Receipt { public string package_id {get;set;} public List<Result> results {get;set;} public string generated_at {get;set;} }
  public class Batch : IDisposable {
   public Manifest Data; public string Pathname; public string WorkDir; public Dictionary<string,string> Files = new Dictionary<string,string>();
@@ -73,7 +73,7 @@ namespace CertificateSender {
    intro.Text="Certificate Sender  |  إرسال الشهادات";intro.Font=new Font("Segoe UI",17,FontStyle.Bold);intro.ForeColor=teal;intro.Dock=DockStyle.Fill;layout.Controls.Add(intro);
    summary.Text="Open a batch downloaded from the platform. Review the sender and recipients before sending.\nافتحي دفعة الشهادات من المنصة ثم راجعي المستلمين قبل الإرسال.";summary.Dock=DockStyle.Fill;layout.Controls.Add(summary);
    open.Text="Open sending batch / فتح الدفعة";open.AutoSize=true;open.Padding=new Padding(8,3,8,3);open.Click+=delegate{Choose();};layout.Controls.Add(open);
-   rows.Dock=DockStyle.Fill;rows.View=View.Details;rows.FullRowSelect=true;rows.GridLines=true;rows.Columns.Add("Participant / المتدرب",230);rows.Columns.Add("Email",270);rows.Columns.Add("Status / الحالة",180);layout.Controls.Add(rows);
+   rows.Dock=DockStyle.Fill;rows.View=View.Details;rows.FullRowSelect=true;rows.GridLines=true;rows.Columns.Add("Participant / المتدرب",230);rows.Columns.Add("Email",270);rows.Columns.Add("Status / الحالة",180);rows.Columns.Add("Diagnostic / سبب الخطأ",330);layout.Controls.Add(rows);
    progress.Dock=DockStyle.Fill;layout.Controls.Add(progress);message.Dock=DockStyle.Fill;message.Text="No batch loaded.";layout.Controls.Add(message);
    var buttons=new FlowLayoutPanel {Dock=DockStyle.Fill};send.Text="Confirm and send / تأكيد الإرسال";send.BackColor=teal;send.ForeColor=Color.White;send.FlatStyle=FlatStyle.Flat;send.AutoSize=true;send.Enabled=false;send.Padding=new Padding(10,5,10,5);send.Click+=async delegate{await SendBatch();};buttons.Controls.Add(send);
    receipt.Text="Save receipt / حفظ النتيجة";receipt.AutoSize=true;receipt.Enabled=false;receipt.Click+=delegate{SaveCopy();};buttons.Controls.Add(receipt);layout.Controls.Add(buttons);
@@ -92,11 +92,11 @@ namespace CertificateSender {
      if(File.Exists(rp)){previous=Batch.Json.Deserialize<Receipt>(File.ReadAllText(rp));if(previous==null||previous.package_id!=candidate.Data.package_id||previous.results==null||previous.results.Any(r=>r==null||!candidate.Files.ContainsKey(r.id)||!new[]{"submitted","failed","review"}.Contains(r.status))||previous.results.Select(r=>r.id).Distinct().Count()!=previous.results.Count)throw new InvalidDataException("Receipt does not match the batch.");}
     }catch{candidate.Dispose();throw;}
     if(batch!=null)batch.Dispose();batch=candidate;results=previous;receiptPath=rp;
-    rows.Items.Clear();foreach(var r in batch.Data.rows){var existing=results.results.FirstOrDefault(x=>x.id==r.id);rows.Items.Add(new ListViewItem(new[]{r.name,r.email,existing==null?"Ready":existing.status}));}
+    rows.Items.Clear();foreach(var r in batch.Data.rows){var existing=results.results.FirstOrDefault(x=>x.id==r.id);rows.Items.Add(new ListViewItem(new[]{r.name,r.email,existing==null?"Ready":existing.status,existing==null?"":existing.diagnostic??""}));}
     summary.Text="From: "+batch.Data.sender+"\nCourse: "+batch.Data.title;
     progress.Maximum=batch.Data.rows.Length;progress.Value=results.results.Count;
     message.Text=batch.Data.rows.Length+" certificates. Confirm only after reviewing the list.";
-    send.Enabled=true;receipt.Enabled=results.results.Count>0;
+    send.Enabled=results.results.Count<batch.Data.rows.Length;receipt.Enabled=results.results.Count>0;
    }catch(Exception ex){MessageBox.Show(this,ex.Message,"Cannot open batch",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
   }
   void Save(){results.generated_at=DateTime.UtcNow.ToString("o");var tmp=receiptPath+".tmp";File.WriteAllText(tmp,Batch.Json.Serialize(results),new UTF8Encoding(false));if(File.Exists(receiptPath))File.Replace(tmp,receiptPath,null);else File.Move(tmp,receiptPath);}
@@ -132,25 +132,26 @@ namespace CertificateSender {
      Dictionary<string,object> auth;
      try{auth=await Call("claim",r.id,null,Batch.Digest(batch.Files[r.id]));}
      catch{skipped++;rows.Items[i].SubItems[2].Text="Not authorised / check platform";continue;}
-     string status="failed";bool attempted=false;
+     string status="failed";bool attempted=false;string stage="Verify approved data",diagnostic="";
      try{
       if(Field(auth,"filename")!=r.filename||Field(auth,"email")!=r.email||Field(auth,"name")!=r.name||Field(auth,"sender")!=batch.Data.sender||Field(auth,"title")!=batch.Data.title)throw new InvalidDataException("Batch data changed.");
-      dynamic mail=outlook.CreateItem(0);mail.SendUsingAccount=account;
-      if(!String.Equals(Convert.ToString(mail.SendUsingAccount.SmtpAddress),batch.Data.sender,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Sender could not be verified.");
-      mail.Recipients.Add(r.email);if(!mail.Recipients.ResolveAll())throw new InvalidOperationException("Recipient could not be resolved.");
-      mail.Subject="شهادة حضور دورة / Training attendance certificate - "+Regex.Replace(batch.Data.title,@"[\r\n]"," ");
+      stage="Create Outlook message";dynamic mail=outlook.CreateItem(0);stage="Assign sender account";try{mail.SendUsingAccount=account;}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){((object)mail).GetType().InvokeMember("SendUsingAccount",System.Reflection.BindingFlags.SetProperty,null,(object)mail,new object[]{(object)account});}
+      stage="Verify sender account";if(!String.Equals(Convert.ToString(mail.SendUsingAccount.SmtpAddress),batch.Data.sender,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Sender could not be verified.");
+      stage="Resolve recipient";mail.Recipients.Add(r.email);if(!mail.Recipients.ResolveAll())throw new InvalidOperationException("Recipient could not be resolved.");
+      stage="Set message subject and body";mail.Subject="شهادة حضور دورة / Training attendance certificate - "+Regex.Replace(batch.Data.title,@"[\r\n]"," ");
       mail.Body="عزيزي/عزيزتي "+r.name+"،\r\nمرفق شهادة حضور دورة "+batch.Data.title+".\r\nوحدة الدعم والتدريب الطلابي\r\n\r\nDear "+r.name+",\r\nPlease find attached your attendance certificate for "+batch.Data.title+".\r\nStudent Training and Support Unit";
-      mail.Attachments.Add(batch.Files[r.id]);attempted=true;mail.Send();status="submitted";
-     }catch{if(attempted)status="review";}
-     results.results.Add(new Result{id=r.id,status=status});rows.Items[i].SubItems[2].Text=status;progress.Value=results.results.Count;
+      stage="Attach issued PDF";mail.Attachments.Add(batch.Files[r.id]);stage="Submit message to Outlook";attempted=true;mail.Send();status="submitted";
+     }catch(Exception ex){if(attempted)status="review";diagnostic=stage+" | "+ex.GetType().Name+" | 0x"+ex.HResult.ToString("X8");}
+     results.results.Add(new Result{id=r.id,status=status,diagnostic=diagnostic});rows.Items[i].SubItems[2].Text=status;rows.Items[i].SubItems[3].Text=diagnostic;progress.Value=results.results.Count;
      Save(); // If interrupted here, the server claim prevents an automatic resend.
      try{await Call("report",r.id,status);}catch{syncErrors++;}
     }
     message.Text="Submitted: "+results.results.Count(r=>r.status=="submitted")+" | failed: "+results.results.Count(r=>r.status=="failed")+" | review: "+results.results.Count(r=>r.status=="review")+" | not authorised: "+skipped+".  Check Outlook Sent Items.";
     if(syncErrors>0)message.Text+=" Some results need receipt import in the platform.";
+    if(results.results.Any(r=>!String.IsNullOrEmpty(r.diagnostic)))message.Text+=" See Diagnostic column (or save receipt) for exact failure stage and code.";
     MessageBox.Show(this,message.Text,"Batch completed",MessageBoxButtons.OK,MessageBoxIcon.Information);
    }catch(Exception ex){message.Text="Stopped. "+ex.Message+" Check Outlook and the platform before retrying.";MessageBox.Show(this,message.Text,"Sending stopped",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
-   finally{running=false;open.Enabled=true;send.Enabled=true;receipt.Enabled=results!=null&&results.results.Count>0;}
+   finally{running=false;open.Enabled=true;send.Enabled=results!=null&&batch!=null&&results.results.Count<batch.Data.rows.Length;receipt.Enabled=results!=null&&results.results.Count>0;}
   }
  }
  static class Program {
