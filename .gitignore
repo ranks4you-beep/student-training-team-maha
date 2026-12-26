@@ -53,3 +53,5 @@ yarn-error.log*
 *.sqlite-*
 *.tar.gz
 /.wrangler-runtime/
+
+/.certificate-preview/

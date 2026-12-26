@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { assets } from './training-assets';
+import { certificateRoute } from './certificates.mjs';
 
 type Row = Record<string, any>;
 type Database = D1Database;
@@ -183,11 +184,13 @@ async function dispatch(request: Request) {
     if(!frontendRequest(request)&&((origin&&origin!==url.origin)||fetchSite==='cross-site')) fail(403,'Request origin was rejected.');
     if(!publicRoute&&request.headers.get('x-csrf-token')!==user!.csrf_token) fail(403,'Refresh the page and try again.');
     if(!request.headers.get('content-type')?.startsWith('application/json')) fail(415,'JSON requests are required.');
-    if(Number(request.headers.get('content-length'))>65536) fail(413,'Request is too large.');
-    const raw=await request.text();if(raw.length>65536) fail(413,'Request is too large.');
+    const bodyLimit=path.startsWith('/api/certificates/')?900000:65536;
+    if(Number(request.headers.get('content-length'))>bodyLimit) fail(413,'Request is too large.');
+    const raw=await request.text();if(raw.length>bodyLimit) fail(413,'Request is too large.');
     try {v=raw?JSON.parse(raw):{};} catch {fail(400,'Please check the entered values.');}
     if(!v||Array.isArray(v)||typeof v!=='object') fail(400,'Please check the entered values.');
   }
+  if(path.startsWith('/api/certificates/')) return certificateRoute(db,user,path,method,v);
   if(path==='/api/auth/status'&&method==='GET') {
     const setup=!await get(db,"SELECT key FROM app_settings WHERE key='admin_setup'");
     return json({setup_required:setup,admin_setup_allowed:setup&&canSetup(request),registration_open:false,reserved_email:setup&&canSetup(request)?(env as any).ADMIN_EMAIL:undefined});
@@ -327,6 +330,6 @@ export async function handle(request: Request): Promise<Response> {
   }
   headers.set('Cache-Control','no-store');headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','same-origin');
   headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-  headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   return new Response(response.body,{status:response.status,headers});
 }

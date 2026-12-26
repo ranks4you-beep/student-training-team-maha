@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, primaryKey, index } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, primaryKey, index, real, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
 
 export const paths = sqliteTable('paths', { id: integer('id').primaryKey(), name: text('name').notNull() });
 export const programs = sqliteTable('programs', { id: integer('id').primaryKey(), pathId: integer('path_id').notNull().references(() => paths.id), name: text('name').notNull() });
@@ -33,3 +34,31 @@ export const sessions = sqliteTable('auth_sessions', {
 }, t => [index('sessions_user').on(t.userId)]);
 export const attempts = sqliteTable('auth_attempts', { bucket: text('bucket').primaryKey(), windowStart: integer('window_start').notNull(), attempts: integer('attempts').notNull() });
 export const settings = sqliteTable('app_settings', { key: text('key').primaryKey(), value: text('value').notNull() });
+
+// Certificate subsystem (additive migration 0001_certificates.sql).
+export const certificateTemplates = sqliteTable('certificate_templates', {
+ id: text('id').primaryKey(), name: text('name').notNull(), image: text('image').notNull(),
+ positions: text('positions').notNull(), createdAt: text('created_at').notNull(), actorId: text('actor_id').notNull(),
+});
+export const certificateBatches = sqliteTable('certificate_batches', {
+ id: text('id').primaryKey(), eventId: text('event_id').references(()=>events.id,{onDelete:'set null'}),
+ courseKey: text('course_key').notNull(), title: text('title').notNull(), courseDate:text('course_date').notNull(),
+ hours: real('hours').notNull(), threshold: real('threshold').notNull(), templateId:text('template_id').notNull().references(()=>certificateTemplates.id),
+ naming:text('naming').notNull(), state:text('state').notNull().default('draft'), createdAt:text('created_at').notNull(),
+ actorId:text('actor_id').notNull(), approvedAt:text('approved_at'), approvedBy:text('approved_by'),
+});
+export const certificateRows = sqliteTable('certificate_rows', {
+ id:text('id').primaryKey(),batchId:text('batch_id').notNull().references(()=>certificateBatches.id),
+ rowNo:integer('row_no').notNull(),name:text('name').notNull(),email:text('email').notNull(),attendance:real('attendance'),
+ eligible:integer('eligible').notNull(),issues:text('issues').notNull(),reference:text('reference').unique(),filename:text('filename'),
+ version:integer('version').notNull().default(1),status:text('status').notNull().default('pending'),
+ nameKey:text('name_key'),emailKey:text('email_key'),courseKey:text('course_key').notNull(),
+},t=>[
+ uniqueIndex('certificate_name_once').on(t.courseKey,t.nameKey).where(sql`${t.eligible}=1`),
+ uniqueIndex('certificate_email_once').on(t.courseKey,t.emailKey).where(sql`${t.eligible}=1 AND ${t.emailKey} IS NOT NULL`),
+ index('certificate_batch_rows').on(t.batchId),
+]);
+export const certificateFiles = sqliteTable('certificate_files', {
+ rowId:text('row_id').notNull().references(()=>certificateRows.id),version:integer('version').notNull(),
+ filename:text('filename').notNull(),data:text('data').notNull(),createdAt:text('created_at').notNull(),
+},t=>[primaryKey({columns:[t.rowId,t.version]})]);

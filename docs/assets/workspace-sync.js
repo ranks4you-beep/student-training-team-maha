@@ -1,7 +1,7 @@
 // One lightweight revision check every 15s; never replace a form while it is edited.
 let sharedPollTimer=null,sharedPollBusy=false;
 function canRefreshSharedWork(){
-  return currentUser&&workspaceRevision!==null&&!document.hidden&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');
+  return view!=='certificates'&&currentUser&&workspaceRevision!==null&&!document.hidden&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');
 }
 async function pollSharedWork(){
   if(sharedPollBusy||!canRefreshSharedWork())return;

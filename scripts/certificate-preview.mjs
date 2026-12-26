@@ -1,0 +1,25 @@
+// Local-only development server. Uses the actual request handler and a SQLite D1 adapter;
+// never connects to the live Cloudflare Worker or its data.
+import {DatabaseSync} from 'node:sqlite';
+import {registerHooks} from 'node:module';
+import {readFileSync,mkdirSync,existsSync} from 'node:fs';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {join,dirname} from 'node:path';
+import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
+import {scryptSync} from 'node:crypto';
+const root=dirname(dirname(fileURLToPath(import.meta.url))),dir=join(root,'.certificate-preview');
+mkdirSync(dir,{recursive:true});const database=process.env.CERT_PREVIEW_DB||join(dir,'preview.sqlite');const sqlite=new DatabaseSync(database);sqlite.exec('PRAGMA foreign_keys=ON');
+if(!sqlite.prepare("SELECT name FROM sqlite_master WHERE name='users'").get())sqlite.exec(readFileSync(join(root,'drizzle/0000_powerful_randall_flagg.sql'),'utf8'));
+sqlite.exec(readFileSync(join(root,'drizzle/0001_certificates.sql'),'utf8'));
+const db={prepare(sql){const statement={params:[],bind(...args){return {...this,params:args}},async first(){return sqlite.prepare(sql).get(...this.params)||null},async all(){return {results:sqlite.prepare(sql).all(...this.params),meta:{changes:0}}},async run(){const s=sqlite.prepare(sql);if(s.columns().length){const results=s.all(...this.params);return {results,meta:{changes:results.length}};}const r=s.run(...this.params);return {results:[],meta:{changes:Number(r.changes)}};}};return statement;},async batch(stmts){sqlite.exec('BEGIN');try{const result=[];for(const s of stmts)result.push(await s.run());sqlite.exec('COMMIT');return result;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
+const password='PreviewOnly!25',salt='31'.repeat(16),hash='scrypt$32768$8$3$'+salt+'$'+scryptSync(password,Buffer.from(salt,'hex'),32,{N:32768,r:8,p:3,maxmem:48*1024*1024}).toString('hex');
+for(const [ident,email,name,role] of [['a'.repeat(32),'admin@example.invalid','Demo Administrator','admin'],['b'.repeat(32),'coordinator@example.invalid','Demo Coordinator','coordinator'],['c'.repeat(32),'viewer@example.invalid','Demo Viewer','viewer']])sqlite.prepare('INSERT OR IGNORE INTO users(id,name,email,role,active,password_hash,created_at) VALUES(?,?,?,?,1,?,?)').run(ident,name,email,role,hash,new Date().toISOString());
+sqlite.prepare("INSERT OR IGNORE INTO app_settings(key,value) VALUES('admin_setup',?)").run('a'.repeat(32));
+sqlite.exec("INSERT OR IGNORE INTO paths VALUES(1,'المسار العام');INSERT OR IGNORE INTO programs VALUES(101,1,'برنامج الثقافة المالية');");
+sqlite.prepare("INSERT OR IGNORE INTO events(id,name,program_id,start,end,schedule,days,custom_dates,time_start,time_end,owner,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run('d'.repeat(32),'التحول الرقمي – تجربة',101,'2026-12-26','2026-12-26','single','[]','[]','15:00','18:00','Demo Coordinator','منتهية',new Date().toISOString());
+for(const label of ['التقرير الختامي','الشواهد','ملف الحضور','ملف التقييم'])sqlite.prepare('INSERT OR IGNORE INTO documents(event_id,kind) VALUES(?,?)').run('d'.repeat(32),label);
+globalThis.__certificatePreviewEnv={DB:db};registerHooks({resolve(spec,ctx,next){if(spec==='cloudflare:workers')return {url:pathToFileURL(join(root,'scripts/local-env.mjs')).href,shortCircuit:true};if(spec==='./training-assets'&&ctx.parentURL?.includes('/lib/training-server.ts'))return next('./training-assets.ts',ctx);return next(spec,ctx);}});
+const {handle}=await import('../lib/training-server.ts');
+const port=Number(process.env.PORT||8789);const server=createServer(async(req,res)=>{try{const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>1_000_000){res.writeHead(413);res.end();return;}chunks.push(chunk);}const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(v!==undefined)headers.set(k,Array.isArray(v)?v.join(', '):v);const host='http://127.0.0.1:'+port;const request=new Request(new URL(req.url,host),{method:req.method,headers,...(['GET','HEAD'].includes(req.method)?{}:{body:Buffer.concat(chunks)})});const result=await handle(request);res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));}catch(e){console.error(e);res.writeHead(500);res.end('Preview error');}});
+server.listen(port,'127.0.0.1',()=>{console.log('LOCAL DEMO ONLY: http://127.0.0.1:'+port+' | admin@example.invalid / '+password);if(process.platform==='win32'&&process.argv.includes('--open'))spawn('cmd.exe',['/c','start','','http://127.0.0.1:'+port+'/login'],{windowsHide:true});});
