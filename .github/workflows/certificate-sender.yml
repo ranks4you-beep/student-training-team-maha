@@ -1,0 +1,47 @@
+name: Build Certificate Sender
+on:
+  push:
+    branches: [main, feature/certificate-sender-app]
+    paths:
+      - 'certificate-sender/**'
+      - '.github/workflows/certificate-sender.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Windows app and run offline package self-test
+        shell: pwsh
+        run: |
+          $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          New-Item -ItemType Directory -Force out | Out-Null
+          & "$framework\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 /out:out/CertificateSender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:Microsoft.CSharp.dll certificate-sender/CertificateSender.cs
+          if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
+          $p = Start-Process -FilePath "$PWD\out\CertificateSender.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Package self-test failed: $($p.ExitCode)" }
+          (Get-FileHash out/CertificateSender.exe -Algorithm SHA256).Hash | Set-Content out/CertificateSender.sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: certificate-sender-windows
+          path: out/
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: certificate-sender-windows
+          path: out
+      - name: Publish versioned Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create certificate-sender-v1.0.0 out/CertificateSender.exe out/CertificateSender.sha256.txt --target "$GITHUB_SHA" --title "Certificate Sender 1.0.0" --notes "Windows Classic Outlook sender. Unsigned preview. No passwords or student data are bundled. Review and confirm a batch before submitting messages."
