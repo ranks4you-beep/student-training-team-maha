@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
+import {createHash,randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {evaluateRows,fileName} from '../lib/certificates.mjs';
 const port=8791, root='http://127.0.0.1:'+port,temp=mkdtempSync(join(tmpdir(),'cert-tests-')),db=join(temp,'data.sqlite');
-const child=spawn(process.execPath,['--experimental-transform-types','scripts/certificate-preview.mjs'],{env:{...process.env,PORT:String(port),CERT_PREVIEW_DB:db},stdio:['ignore','pipe','pipe']});child.stderr.on('data',b=>process.stderr.write(b));
+const testPassword=randomBytes(24).toString('base64url');
+const child=spawn(process.execPath,['--experimental-transform-types','scripts/certificate-preview.mjs'],{env:{...process.env,PORT:String(port),CERT_PREVIEW_DB:db,CERT_PREVIEW_PASSWORD:testPassword},stdio:['ignore','pipe','pipe']});child.stderr.on('data',b=>process.stderr.write(b));
 let count=0;
 function check(test){assert.ok(test);count++;}
-async function login(email){const r=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:'PreviewOnly!25'})});check(r.ok);const j=await r.json();return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:j.csrf_token};}
+async function login(email){const r=await fetch(root+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password:testPassword})});check(r.ok);const j=await r.json();return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:j.csrf_token};}
 async function api(auth,path,method='GET',body){const r=await fetch(root+'/api'+path,{method,headers:{'content-type':'application/json',...(auth?{cookie:auth.cookie,'x-csrf-token':auth.csrf}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});return {status:r.status,data:await r.json()};}
 try{
  await new Promise((res,rej)=>{child.stdout.on('data',d=>{if(String(d).includes('LOCAL DEMO'))res()});child.on('exit',()=>rej(Error('preview failed')));setTimeout(()=>rej(Error('startup timeout')),10000).unref();});
@@ -45,6 +47,33 @@ try{
  check((await api(co,'/events')).data.length>0);
  check((await api(co,'/certificates/rows/'+corrected.id+'/versions')).data.length===2);
  check((await api(co,'/certificates/rows/'+corrected.id+'/file/1')).data.version===1);
+
+ const eligible=(await api(admin,batchPath)).data.rows.filter(r=>r.eligible&&r.email_key);
+ const row=eligible[0], other=eligible[1], packBody={sender:'unit@example.invalid',rows:[row.id,other.id]};
+ check((await api(co,batchPath+'/outlook/prepare','POST',packBody)).status===403);
+ const pack=(await api(admin,batchPath+'/outlook/prepare','POST',packBody)).data;
+ check(pack.rows.length===2&&pack.token.length===64);
+ check((await api(admin,batchPath+'/outlook/prepare','POST',packBody)).status===409);
+ const f=(await api(admin,'/certificates/rows/'+row.id+'/file')).data;
+ const sha256=createHash('sha256').update(Buffer.from(f.data,'base64')).digest('hex');
+ const claim={action:'claim',package_id:pack.package_id,row_id:row.id,token:pack.token,sender:pack.sender,sha256};
+ const send=body=>api(null,'/certificates/outlook-helper','POST',body);
+ check((await send({...claim,token:'0'.repeat(64)})).status===403);
+ check((await send({...claim,sender:'wrong@example.invalid'})).status===403);
+ check((await send({...claim,sha256:'0'.repeat(64)})).status===409);
+ check((await api(admin,'/certificates/rows/'+row.id+'/correct','POST',{name:'blocked'})).status===409);
+ const one=await send(claim);check(one.status===200&&one.data.email===row.email);
+ check((await send(claim)).status===409);
+ check((await send({...claim,action:'report',status:'submitted'})).status===200);
+ check((await send({...claim,action:'report',status:'submitted'})).status===200);
+ check((await send({...claim,action:'report',status:'failed'})).status===409);
+ check((await api(admin,batchPath+'/outlook/cancel','POST',{package_id:pack.package_id})).data.cancelled===1);
+ const p2=(await api(admin,batchPath+'/outlook/prepare','POST',{sender:pack.sender,rows:[other.id]})).data;
+ check(p2.rows.length===1);
+ check((await api(admin,batchPath+'/outlook/cancel','POST',{package_id:pack.package_id})).data.cancelled===0);
+ check((await api(admin,batchPath)).data.rows.find(r=>r.id===other.id).status==='outlook_queued');
+ check((await api(admin,batchPath+'/outlook/cancel','POST',{package_id:p2.package_id})).data.cancelled===1);
+ check((await api(admin,batchPath)).data.rows.find(r=>r.id===row.id).status==='outlook_submitted');
  check((await api(co,'/events/'+'d'.repeat(32),'DELETE')).status===200);
  check((await api(co,batchPath)).data.batch.event_id===null);
  check((await api(co,batchPath)).data.rows.length===5);

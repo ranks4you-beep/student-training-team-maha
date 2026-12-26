@@ -62,3 +62,9 @@ export const certificateFiles = sqliteTable('certificate_files', {
  rowId:text('row_id').notNull().references(()=>certificateRows.id),version:integer('version').notNull(),
  filename:text('filename').notNull(),data:text('data').notNull(),createdAt:text('created_at').notNull(),
 },t=>[primaryKey({columns:[t.rowId,t.version]})]);
+export const certificateOutlookJobs = sqliteTable('certificate_outlook_jobs', {
+ packageId:text('package_id').notNull(),rowId:text('row_id').notNull().references(()=>certificateRows.id),version:integer('version').notNull(),
+ tokenHash:text('token_hash').notNull(),sender:text('sender').notNull(),state:text('state').notNull(),
+ createdAt:text('created_at').notNull(),expiresAt:text('expires_at').notNull(),updatedAt:text('updated_at').notNull(),
+ actorId:text('actor_id').notNull(),actorName:text('actor_name').notNull(),
+},t=>[primaryKey({columns:[t.packageId,t.rowId]}),index('certificate_outlook_row').on(t.rowId,t.version)]);

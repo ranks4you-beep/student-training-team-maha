@@ -15,6 +15,13 @@
       "when": 1798270000000,
       "tag": "0001_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798294240001,
+      "tag": "0002_outlook_delivery",
+      "breakpoints": true
     }
   ]
 }

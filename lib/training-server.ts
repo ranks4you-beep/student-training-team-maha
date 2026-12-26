@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { assets } from './training-assets';
 import { certificateRoute } from './certificates.mjs';
+import { outlookRoute } from './outlook-delivery.mjs';
 
 type Row = Record<string, any>;
 type Database = D1Database;
@@ -175,7 +176,7 @@ async function dispatch(request: Request) {
     if(!asset) return new Response('Not found',{status:404});
     return new Response(asset.body,{headers:{'Content-Type':asset.type}});
   }
-  const publicRoute=['/api/auth/status','/api/auth/login','/api/auth/signup'].includes(path);
+  const publicRoute=['/api/auth/status','/api/auth/login','/api/auth/signup','/api/certificates/outlook-helper'].includes(path);
   if(!publicRoute&&!user) fail(401,'Please log in to continue.');
   const writes=!['GET','HEAD','OPTIONS'].includes(method);
   let v:Row={};
@@ -190,6 +191,7 @@ async function dispatch(request: Request) {
     try {v=raw?JSON.parse(raw):{};} catch {fail(400,'Please check the entered values.');}
     if(!v||Array.isArray(v)||typeof v!=='object') fail(400,'Please check the entered values.');
   }
+  if(path==='/api/certificates/outlook-helper'||/^\/api\/certificates\/batches\/[a-f0-9]{32}\/outlook\//.test(path)) return outlookRoute(db,user,path,method,v);
   if(path.startsWith('/api/certificates/')) return certificateRoute(db,user,path,method,v);
   if(path==='/api/auth/status'&&method==='GET') {
     const setup=!await get(db,"SELECT key FROM app_settings WHERE key='admin_setup'");
