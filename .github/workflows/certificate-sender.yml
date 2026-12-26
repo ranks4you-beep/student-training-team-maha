@@ -19,7 +19,9 @@ jobs:
         run: |
           $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
           New-Item -ItemType Directory -Force out | Out-Null
-          & "$framework\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 /out:out/CertificateSender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:Microsoft.CSharp.dll certificate-sender/CertificateSender.cs
+          $source = Join-Path $PWD "certificate-sender\CertificateSender.cs"
+          $output = Join-Path $PWD "out\CertificateSender.exe"
+          & "$framework\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 "/out:$output" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:Microsoft.CSharp.dll $source
           if ($LASTEXITCODE -ne 0) { throw "Compilation failed" }
           $p = Start-Process -FilePath "$PWD\out\CertificateSender.exe" -ArgumentList "--self-test" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Package self-test failed: $($p.ExitCode)" }
