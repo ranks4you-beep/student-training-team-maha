@@ -46,4 +46,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create certificate-sender-v1.0.1 out/CertificateSender.exe out/CertificateSender.sha256.txt --target "$GITHUB_SHA" --title "Certificate Sender 1.0.1" --notes "Windows Classic Outlook sender. Unsigned preview. No passwords or student data are bundled. Review and confirm a batch before submitting messages."
+          gh release create certificate-sender-v1.0.2 out/CertificateSender.exe out/CertificateSender.sha256.txt --target "$GITHUB_SHA" --title "Certificate Sender 1.0.2" --notes "Windows Classic Outlook sender. Unsigned preview. No passwords or student data are bundled. Review and confirm a batch before submitting messages."

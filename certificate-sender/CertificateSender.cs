@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -14,7 +15,8 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("Student Training Certificate Sender")]
-[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.2.0")]
 namespace CertificateSender {
  public class Participant { public string id {get;set;} public string name {get;set;} public string email {get;set;} public string filename {get;set;} }
  public class Manifest { public string package_id {get;set;} public string token {get;set;} public string sender {get;set;} public string title {get;set;} public string expires_at {get;set;} public Participant[] rows {get;set;} }
@@ -58,6 +60,37 @@ namespace CertificateSender {
   }
   public void Dispose(){if(WorkDir!=null)try{Directory.Delete(WorkDir,true);}catch{}}
  }
+ // Explicit IDispatch property access avoids C# dynamic binder failures on Outlook COM objects.
+ public static class OutlookDispatch {
+  const BindingFlags Common=BindingFlags.Public|BindingFlags.Instance|BindingFlags.OptionalParamBinding;
+  public static object Get(object target,string name,params object[] args){
+   if(target==null)throw new InvalidOperationException("Outlook returned no object for "+name+".");
+   return target.GetType().InvokeMember(name,Common|BindingFlags.GetProperty,null,target,args);
+  }
+  public static object Call(object target,string name,params object[] args){
+   if(target==null)throw new InvalidOperationException("Outlook returned no object for "+name+".");
+   return target.GetType().InvokeMember(name,Common|BindingFlags.InvokeMethod,null,target,args);
+  }
+  public static void Set(object target,string name,object value){
+   target.GetType().InvokeMember(name,Common|BindingFlags.SetProperty,null,target,new[]{value});
+  }
+  public static void AssignAccount(object mail,object account){
+   // COM SetProperty supports both PROPERTYPUT and PROPERTYPUTREF.
+   Set(mail,"SendUsingAccount",account);
+  }
+  public static Exception Root(Exception error){
+   while(error is TargetInvocationException && error.InnerException!=null)error=error.InnerException;
+   return error;
+  }
+  public static string Diagnostic(string stage,Exception error){
+   var e=Root(error);return stage+" | "+e.GetType().Name+" | 0x"+e.HResult.ToString("X8");
+  }
+  public static void VerifyAccount(object mail,string sender){
+   object selected=Get(mail,"SendUsingAccount");
+   if(selected==null||!String.Equals(Convert.ToString(Get(selected,"SmtpAddress")),sender,StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("The selected sender account could not be verified.");
+  }
+ }
  public class SenderForm : Form {
   readonly Label intro=new Label(), summary=new Label(), message=new Label();
   readonly ListView rows=new ListView(); readonly Button open=new Button(), send=new Button(), receipt=new Button();
@@ -67,13 +100,13 @@ namespace CertificateSender {
   static readonly string Endpoint="https://student-training-team-maha.student-training.workers.dev/api/certificates/outlook-helper";
   readonly Color teal=Color.FromArgb(22,91,85);
   public SenderForm(string initial) {
-   Text="Certificate Sender | وحدة الدعم والتدريب الطلابي"; Size=new Size(780,570); MinimumSize=new Size(660,480); StartPosition=FormStartPosition.CenterScreen; BackColor=Color.White; Font=new Font("Segoe UI",10);
+   Text="Certificate Sender v1.0.2 | وحدة الدعم والتدريب الطلابي"; Size=new Size(1120,570); MinimumSize=new Size(660,480); StartPosition=FormStartPosition.CenterScreen; BackColor=Color.White; Font=new Font("Segoe UI",10);
    var layout=new TableLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(22),ColumnCount=1,RowCount=7};Controls.Add(layout);
    layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,60));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,28));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,64));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,52));
    intro.Text="Certificate Sender  |  إرسال الشهادات";intro.Font=new Font("Segoe UI",17,FontStyle.Bold);intro.ForeColor=teal;intro.Dock=DockStyle.Fill;layout.Controls.Add(intro);
    summary.Text="Open a batch downloaded from the platform. Review the sender and recipients before sending.\nافتحي دفعة الشهادات من المنصة ثم راجعي المستلمين قبل الإرسال.";summary.Dock=DockStyle.Fill;layout.Controls.Add(summary);
    open.Text="Open sending batch / فتح الدفعة";open.AutoSize=true;open.Padding=new Padding(8,3,8,3);open.Click+=delegate{Choose();};layout.Controls.Add(open);
-   rows.Dock=DockStyle.Fill;rows.View=View.Details;rows.FullRowSelect=true;rows.GridLines=true;rows.Columns.Add("Participant / المتدرب",230);rows.Columns.Add("Email",270);rows.Columns.Add("Status / الحالة",180);rows.Columns.Add("Diagnostic / سبب الخطأ",330);layout.Controls.Add(rows);
+   rows.Dock=DockStyle.Fill;rows.View=View.Details;rows.FullRowSelect=true;rows.GridLines=true;rows.ShowItemToolTips=true;rows.Columns.Add("Participant / المتدرب",230);rows.Columns.Add("Email",270);rows.Columns.Add("Status / الحالة",180);rows.Columns.Add("Diagnostic / سبب الخطأ",370);layout.Controls.Add(rows);
    progress.Dock=DockStyle.Fill;layout.Controls.Add(progress);message.Dock=DockStyle.Fill;message.Text="No batch loaded.";layout.Controls.Add(message);
    var buttons=new FlowLayoutPanel {Dock=DockStyle.Fill};send.Text="Confirm and send / تأكيد الإرسال";send.BackColor=teal;send.ForeColor=Color.White;send.FlatStyle=FlatStyle.Flat;send.AutoSize=true;send.Enabled=false;send.Padding=new Padding(10,5,10,5);send.Click+=async delegate{await SendBatch();};buttons.Controls.Add(send);
    receipt.Text="Save receipt / حفظ النتيجة";receipt.AutoSize=true;receipt.Enabled=false;receipt.Click+=delegate{SaveCopy();};buttons.Controls.Add(receipt);layout.Controls.Add(buttons);
@@ -121,9 +154,24 @@ namespace CertificateSender {
     Save();
     var type=Type.GetTypeFromProgID("Outlook.Application");
     if(type==null)throw new InvalidOperationException("Classic Outlook is not installed. Open the desktop Classic Outlook application.");
-    dynamic outlook=Activator.CreateInstance(type);dynamic account=null;int found=0;
-    foreach(dynamic a in outlook.Session.Accounts){if(String.Equals(Convert.ToString(a.SmtpAddress),batch.Data.sender,StringComparison.OrdinalIgnoreCase)){account=a;found++;}}
+    object outlook=Activator.CreateInstance(type),account=null;int found=0;
+    object accounts=OutlookDispatch.Get(OutlookDispatch.Get(outlook,"Session"),"Accounts");
+    int count=Convert.ToInt32(OutlookDispatch.Get(accounts,"Count"));
+    for(int n=1;n<=count;n++){
+     object a=OutlookDispatch.Call(accounts,"Item",n);
+     if(String.Equals(Convert.ToString(OutlookDispatch.Get(a,"SmtpAddress")),batch.Data.sender,StringComparison.OrdinalIgnoreCase)){account=a;found++;}
+    }
     if(found!=1)throw new InvalidOperationException("The exact sender account was not found in Classic Outlook. Sign in with the training unit account.");
+    // Preflight with an unsaved message: no recipient, no attachments, no Send.
+    // If account verification fails, stop before consuming any server claims.
+    if(results.results.Count<batch.Data.rows.Length){
+     string preflight="Create Outlook message";
+     try{
+      object probe=OutlookDispatch.Call(outlook,"CreateItem",0);
+      preflight="Assign sender account";OutlookDispatch.AssignAccount(probe,account);
+      preflight="Verify selected sender";OutlookDispatch.VerifyAccount(probe,batch.Data.sender);
+     }catch(Exception ex){throw new InvalidOperationException(OutlookDispatch.Diagnostic(preflight,ex)+" (no new messages submitted).");}
+    }
     foreach(var prior in results.results){try{await Call("report",prior.id,prior.status);}catch{syncErrors++;}}
     for(int i=0;i<batch.Data.rows.Length;i++){
      var r=batch.Data.rows[i];if(results.results.Any(x=>x.id==r.id))continue;
@@ -135,14 +183,18 @@ namespace CertificateSender {
      string status="failed";bool attempted=false;string stage="Verify approved data",diagnostic="";
      try{
       if(Field(auth,"filename")!=r.filename||Field(auth,"email")!=r.email||Field(auth,"name")!=r.name||Field(auth,"sender")!=batch.Data.sender||Field(auth,"title")!=batch.Data.title)throw new InvalidDataException("Batch data changed.");
-      stage="Create Outlook message";dynamic mail=outlook.CreateItem(0);stage="Assign sender account";try{mail.SendUsingAccount=account;}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){((object)mail).GetType().InvokeMember("SendUsingAccount",System.Reflection.BindingFlags.SetProperty,null,(object)mail,new object[]{(object)account});}
-      stage="Verify sender account";if(!String.Equals(Convert.ToString(mail.SendUsingAccount.SmtpAddress),batch.Data.sender,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Sender could not be verified.");
-      stage="Resolve recipient";mail.Recipients.Add(r.email);if(!mail.Recipients.ResolveAll())throw new InvalidOperationException("Recipient could not be resolved.");
-      stage="Set message subject and body";mail.Subject="شهادة حضور دورة / Training attendance certificate - "+Regex.Replace(batch.Data.title,@"[\r\n]"," ");
-      mail.Body="عزيزي/عزيزتي "+r.name+"،\r\nمرفق شهادة حضور دورة "+batch.Data.title+".\r\nوحدة الدعم والتدريب الطلابي\r\n\r\nDear "+r.name+",\r\nPlease find attached your attendance certificate for "+batch.Data.title+".\r\nStudent Training and Support Unit";
-      stage="Attach issued PDF";mail.Attachments.Add(batch.Files[r.id]);stage="Submit message to Outlook";attempted=true;mail.Send();status="submitted";
-     }catch(Exception ex){if(attempted)status="review";diagnostic=stage+" | "+ex.GetType().Name+" | 0x"+ex.HResult.ToString("X8");}
-     results.results.Add(new Result{id=r.id,status=status,diagnostic=diagnostic});rows.Items[i].SubItems[2].Text=status;rows.Items[i].SubItems[3].Text=diagnostic;progress.Value=results.results.Count;
+      stage="Create Outlook message";object mail=OutlookDispatch.Call(outlook,"CreateItem",0);
+      stage="Assign sender account";OutlookDispatch.AssignAccount(mail,account);
+      stage="Verify selected sender";OutlookDispatch.VerifyAccount(mail,batch.Data.sender);
+      stage="Resolve recipient";object recipients=OutlookDispatch.Get(mail,"Recipients");
+      OutlookDispatch.Call(recipients,"Add",r.email);if(!Convert.ToBoolean(OutlookDispatch.Call(recipients,"ResolveAll")))throw new InvalidOperationException("Recipient could not be resolved.");
+      stage="Set message subject and body";OutlookDispatch.Set(mail,"Subject","شهادة حضور دورة / Training attendance certificate - "+Regex.Replace(batch.Data.title,@"[\r\n]"," "));
+      OutlookDispatch.Set(mail,"Body","عزيزي/عزيزتي "+r.name+"،\r\nمرفق شهادة حضور دورة "+batch.Data.title+".\r\nوحدة الدعم والتدريب الطلابي\r\n\r\nDear "+r.name+",\r\nPlease find attached your attendance certificate for "+batch.Data.title+".\r\nStudent Training and Support Unit");
+      stage="Attach issued PDF";OutlookDispatch.Call(OutlookDispatch.Get(mail,"Attachments"),"Add",batch.Files[r.id],1,Type.Missing,Type.Missing);
+      stage="Recheck selected sender";OutlookDispatch.VerifyAccount(mail,batch.Data.sender);
+      stage="Submit message to Outlook";attempted=true;OutlookDispatch.Call(mail,"Send");status="submitted";
+     }catch(Exception ex){if(attempted)status="review";diagnostic=OutlookDispatch.Diagnostic(stage,ex);}
+     results.results.Add(new Result{id=r.id,status=status,diagnostic=diagnostic});rows.Items[i].SubItems[2].Text=status;rows.Items[i].SubItems[3].Text=diagnostic;rows.Items[i].ToolTipText=diagnostic;progress.Value=results.results.Count;
      Save(); // If interrupted here, the server claim prevents an automatic resend.
      try{await Call("report",r.id,status);}catch{syncErrors++;}
     }
@@ -154,6 +206,8 @@ namespace CertificateSender {
    finally{running=false;open.Enabled=true;send.Enabled=results!=null&&batch!=null&&results.results.Count<batch.Data.rows.Length;receipt.Enabled=results!=null&&results.results.Count>0;}
   }
  }
+ public class FakeSenderAccount { public string SmtpAddress {get;set;} }
+ public class FakeOutlookMail { public FakeSenderAccount SendUsingAccount {get;set;} public bool ResolveAll(){return true;} }
  static class Program {
   [STAThread] static int Main(string[] args) {
    if(args.Length==1&&args[0]=="--self-test")return SelfTest();
@@ -163,6 +217,11 @@ namespace CertificateSender {
   static int SelfTest(){
    string root=Path.Combine(Path.GetTempPath(),"cert-sender-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
    try{
+    var probe=new FakeOutlookMail();
+    OutlookDispatch.AssignAccount(probe,new FakeSenderAccount{SmtpAddress="unit@example.invalid"});
+    OutlookDispatch.VerifyAccount(probe,"UNIT@example.invalid");
+    if(!Convert.ToBoolean(OutlookDispatch.Call(probe,"ResolveAll")))return 4;
+    try{OutlookDispatch.VerifyAccount(probe,"other@example.invalid");return 5;}catch(InvalidOperationException){}
     var m=new Manifest{package_id=new string('a',32),token=new string('b',64),sender="unit@example.invalid",title="Test",expires_at=DateTime.UtcNow.AddHours(1).ToString("o"),rows=new[]{new Participant{id=new string('c',32),name="Test",email="test@example.invalid",filename="شهادة.pdf"}}};
     string file=Path.Combine(root,"test.certbatch");
     using(var z=ZipFile.Open(file,ZipArchiveMode.Create)){
