@@ -106,6 +106,7 @@ function homeView(){
     {action:'openDrawer()',tone:'tone-cyan',iconName:'bell',title:L('الإشعارات','Notifications'),sub:L(`${unread} غير مقروءة`,`${unread} unread`),badge:unread},
     {view:'reports',tone:'tone-lilac',iconName:'chart',title:tr('التقارير والمؤشرات'),sub:L(`${overdue} مهام متأخرة`,`${overdue} overdue tasks`)},
   ];
+  if(canManage())modules.push({action:'certOpen()',tone:'tone-cyan',iconName:'fileCheck',title:L('الشهادات التدريبية','Training certificates'),sub:L('إصدار وأرشفة الشهادات','Issue and archive certificates')});
   if(isLeader())modules.push({view:'users',tone:'tone-blue',iconName:'users',title:at('Accounts & permissions'),sub:L(`${users.length} حسابات`,`${users.length} accounts`)});
   const programs=M.programs.map(p=>{
     const count=events.filter(e=>e.program_id===p.id).length;

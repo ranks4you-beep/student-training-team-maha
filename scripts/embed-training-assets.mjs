@@ -1,5 +1,5 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
 const assets={};
 for(const name of (await readdir('training-ui')).sort()) {
  const suffix=name.slice(name.lastIndexOf('.'));if(types[suffix])assets['/static/'+name]={type:types[suffix],body:await readFile('training-ui/'+name,'utf8')};
