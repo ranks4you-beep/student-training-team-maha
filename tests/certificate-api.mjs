@@ -46,6 +46,15 @@ try{
  const lrows=(await api(co,lp)).data.rows;check((await api(co,lp+'/delete','POST',{mode:'batch',rows:lrows.map(r=>r.id),confirm:true})).status===200);
  check((await api(admin,dp,'PUT',{present:true,approved:false,url:approvedUrl})).status===200);
  check((await api(co,'/certificates/batches','POST',linkedInput)).status===409);
+ // Revoked approval must block the continuation of a linked import.
+ check((await api(admin,dp,'PUT',{present:true,approved:true,url:approvedUrl})).status===200);
+ const li=await api(co,'/certificates/batches','POST',{...linkedInput,importing:true});check(li.status===201);
+ const liPath='/certificates/batches/'+li.data.id;
+ check((await api(admin,dp,'PUT',{present:true,approved:false,url:approvedUrl})).status===200);
+ check((await api(co,liPath+'/append','POST',{offset:1,rows:[{name:'Another',email:'another@example.invalid',attendance:100}],attendance_document_url:approvedUrl})).status===409);
+ check((await api(co,liPath+'/finish-import','POST',{offset:1,attendance_document_url:approvedUrl})).status===409);
+ const liRows=(await api(co,liPath)).data.rows;
+ check((await api(co,liPath+'/delete','POST',{mode:'batch',rows:liRows.map(r=>r.id),confirm:true})).status===200);
  check(attendanceLink('https://1drv.ms/x/example')==='https://1drv.ms/x/example');
  check(attendanceLink('https://evil-sharepoint.com/a')===null);
  check(attendanceLink('http://tenant.sharepoint.com/a')===null);
@@ -181,6 +190,26 @@ try{
  check((await send(fc)).status===403);
  check((await del(admin,failedOnly.path,'batch',[])).data.batch_deleted===true);
  check((await api(admin,'/audit')).data.some(a=>a.action==='delete_batch'&&a.entity_id===failedOnly.path.split('/').pop()));
+ // Large attendance list: one logical batch, no fixed total record cap.
+ const largeRows=Array.from({length:1201},(_,i)=>({name:'Large attendee '+i,email:'large'+i+'@example.invalid',attendance:100}));
+ largeRows[600]={...largeRows[0]};
+ const largeInput={...input,event_id:null,title:'Large attendance test',importing:true,rows:largeRows.slice(0,300)};
+ const l=await api(co,'/certificates/batches','POST',largeInput);check(l.status===201);
+ const largePath='/certificates/batches/'+l.data.id;
+ check((await api(co,largePath)).data.batch.state==='importing');
+ check((await api(admin,largePath+'/approve','POST',{})).status===409);
+ check((await api(co,largePath+'/append','POST',{offset:299,rows:largeRows.slice(300,600)})).status===409);
+ for(let offset=300;offset<largeRows.length;offset+=300){
+  const result=await api(co,largePath+'/append','POST',{offset,rows:largeRows.slice(offset,offset+300)});
+  assert.equal(result.status,200,JSON.stringify(result.data));check(result.data.count===Math.min(offset+300,largeRows.length));
+ }
+ check((await api(co,largePath+'/finish-import','POST',{offset:1200})).status===409);
+ check((await api(co,largePath+'/finish-import','POST',{offset:1201})).status===200);
+ const full=(await api(co,largePath)).data;
+ check(full.batch.state==='draft'&&full.rows.length===1201&&full.rows[1200].row_no===1201);
+ check(full.rows[600].eligible===0&&JSON.parse(full.rows[600].issues).includes('duplicate'));
+ check(new Set(full.rows.filter(r=>r.eligible).map(r=>r.filename)).size===1200);
+ check((await api(co,largePath+'/delete','POST',{mode:'batch',rows:full.rows.map(r=>r.id),confirm:true})).data.deleted===1201);
  check(fileName('name','CON','',new Set())==='_CON.pdf');
  check(evaluateRows([{name:'A',email:'',attendance:80}],80)[0].eligible===1);
  console.log('PASS:',count,'assertions');

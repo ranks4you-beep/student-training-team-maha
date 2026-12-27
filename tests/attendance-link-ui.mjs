@@ -27,4 +27,9 @@ run("certEvent('e2')");
 assert.equal(run('C.rows.length'),0);
 assert.equal(run('C.sourceLink'),null);
 assert.ok(!run('certAttendanceHtml()').includes('Import attendance file'));
-console.log('PASS: attendance link UI checks');
+// Workbook import accepts more than 500 populated rows and ignores empty rows.
+run("readAttendance=async()=>[['name','email','attendance'],...Array.from({length:1201},(_,i)=>['Student '+i,'s'+i+'@example.invalid','100']),['','','']]");
+await run("certParseImport(new File(['demo'],'large.xlsx'),C.importSeq,C.course.event_id)");
+assert.equal(run('C.rows.length'),1201);
+assert.equal(run('C.rows.filter(r=>r.eligible).length'),1201);
+console.log('PASS: attendance link and large workbook UI checks');
