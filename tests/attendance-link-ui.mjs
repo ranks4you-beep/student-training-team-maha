@@ -32,4 +32,20 @@ run("readAttendance=async()=>[['name','email','attendance'],...Array.from({lengt
 await run("certParseImport(new File(['demo'],'large.xlsx'),C.importSeq,C.course.event_id)");
 assert.equal(run('C.rows.length'),1201);
 assert.equal(run('C.rows.filter(r=>r.eligible).length'),1201);
-console.log('PASS: attendance link and large workbook UI checks');
+assert.ok(run('certImportStatusHtml()').includes('File imported'));
+assert.ok(run('certImportStatusHtml()').includes('1201'));
+assert.ok(run('certImportStatusHtml()').includes('large.xlsx'));
+assert.ok(run('certReview()').includes('Showing 1–100 / 1201'));
+assert.ok(!run('certReview()').includes('Student 100</td>'));
+run('certReviewPage(1)');
+assert.ok(run('certReview()').includes('Showing 101–200 / 1201'));
+assert.ok(run('certReview()').includes('Student 100</td>'));
+assert.equal(run('C.rows.length'),1201);
+// A failed replacement cannot leave a stale list eligible for issuance.
+run("readAttendance=async()=>{throw Error('Invalid spreadsheet XML')}");
+await run("certImport(new File(['bad'],'broken.xlsx'))");
+assert.equal(run('C.rows.length'),0);
+assert.ok(run('certImportStatusHtml()').includes('Invalid spreadsheet XML'));
+assert.ok(run('certImportStatusHtml()').includes('broken.xlsx'));
+assert.ok(run('certImportStatusHtml()').includes('Unable to import attendance file'));
+console.log('PASS: attendance link, large workbook, persistent results, pagination and import failure checks');
