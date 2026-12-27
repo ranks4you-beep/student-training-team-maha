@@ -210,6 +210,18 @@ try{
  check(full.rows[600].eligible===0&&JSON.parse(full.rows[600].issues).includes('duplicate'));
  check(new Set(full.rows.filter(r=>r.eligible).map(r=>r.filename)).size===1200);
  check((await api(co,largePath+'/delete','POST',{mode:'batch',rows:full.rows.map(r=>r.id),confirm:true})).data.deleted===1201);
+ // Explicitly confirmed list without recorded percentages preserves nulls.
+ const listInput={...input,event_id:null,title:'Approved list without percentages',approved_attendance_list:true,importing:true,rows:[{name:'List 1',email:'list1@example.invalid',attendance:null}]};
+ const list=await api(co,'/certificates/batches','POST',listInput);check(list.status===201);
+ const listPath='/certificates/batches/'+list.data.id;
+ check((await api(co,listPath+'/append','POST',{offset:1,rows:[{name:'List 2',email:'list2@example.invalid',attendance:30}]})).status===400);
+ check((await api(co,listPath+'/append','POST',{offset:1,rows:[{name:'List 2',email:'list2@example.invalid',attendance:null}]})).status===200);
+ check((await api(co,listPath+'/finish-import','POST',{offset:2})).status===200);
+ const listRows=(await api(co,listPath)).data.rows;
+ check(listRows.length===2&&listRows.every(r=>r.eligible===1&&r.attendance===null));
+ check((await api(co,listPath+'/audit')).data.some(a=>a.action==='approved_attendance_list_without_percentage'));
+ check((await api(co,'/certificates/batches','POST',{...listInput,title:'Unconfirmed absent percentage',approved_attendance_list:false,importing:false})).status===400);
+ check((await api(co,'/certificates/batches','POST',{...listInput,title:'Mixed attendance',rows:[{name:'Mix',email:'mix@example.invalid',attendance:20}]})).status===400);
  check(fileName('name','CON','',new Set())==='_CON.pdf');
  check(evaluateRows([{name:'A',email:'',attendance:80}],80)[0].eligible===1);
  console.log('PASS:',count,'assertions');

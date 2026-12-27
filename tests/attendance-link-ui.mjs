@@ -41,6 +41,28 @@ run('certReviewPage(1)');
 assert.ok(run('certReview()').includes('Showing 101–200 / 1201'));
 assert.ok(run('certReview()').includes('Student 100</td>'));
 assert.equal(run('C.rows.length'),1201);
+// Forms exports: ignore unrelated columns regardless of order or number.
+run("readAttendance=async()=>[['اسم الدورة','الرقم الجامعي','Email address','Start time','اسم الطالب / الطالبة','نسبة الحضور (%)','التقييم'],['Course','123','one@example.invalid','today','Participant One','٩٥٪','Good'],['Course','456','two@example.invalid','today','Participant Two','70','Good'],['Course','789','','','','','Other only']]");
+await run("certParseImport(new File(['demo'],'forms.xlsx'),C.importSeq,C.course.event_id)");
+assert.equal(run('C.mapping.join()'),'4,2,5');
+assert.equal(run('C.rows.length'),2);
+assert.equal(run('C.rows[0].name'),'Participant One');
+assert.equal(run('C.rows[0].attendance'),95);
+assert.equal(run('C.rows[1].eligible'),false);
+assert.ok(!run('certReview()').includes('Other only'));
+run("readAttendance=async()=>[['اسم المدرب','التاريخ','البريد الإلكتروني','اسم المتدرب','ملاحظات'],['Trainer','today','a@example.invalid','Participant A','Other'],['Trainer','today','b@example.invalid','Participant B','Extra']]");
+await run("certParseImport(new File(['demo'],'no-attendance.xlsx'),C.importSeq,C.course.event_id)");
+assert.equal(run('C.mapping.join()'),'3,2,-1');
+assert.equal(run('C.rows.filter(r=>r.eligible).length'),2);
+assert.equal(run('C.rows[0].attendance'),null);
+assert.ok(run('certMappings()').includes('no percentage is assumed'));
+run("readAttendance=async()=>[['Name','Email','Attendance'],['Measured','m@example.invalid',''],['Below','b@example.invalid','20']]");
+await run("certParseImport(new File(['demo'],'missing-value.xlsx'),C.importSeq,C.course.event_id)");
+assert.equal(run('C.rows.filter(r=>r.eligible).length'),0);
+run("readAttendance=async()=>[['Unnamed column','Random data'],['fake@example.invalid','Something']]");
+await run("certParseImport(new File(['demo'],'unknown.xlsx'),C.importSeq,C.course.event_id)");
+assert.equal(run('C.mapping.join()'),'-1,-1,-1');
+assert.equal(run('C.rows.length'),0);
 // A failed replacement cannot leave a stale list eligible for issuance.
 run("readAttendance=async()=>{throw Error('Invalid spreadsheet XML')}");
 await run("certImport(new File(['bad'],'broken.xlsx'))");

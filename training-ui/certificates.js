@@ -1,7 +1,7 @@
 // Certificate workspace integrated into the existing navigation and authenticated API.
 const certBase='/certificates',certAssetBase=new URL('.',document.currentScript.src).href,certSenderDownload='https://github.com/ranks4you-beep/student-training-team-maha/releases/download/certificate-sender-v1.0.2/CertificateSender.exe';
 const cp=()=>({name:{x:.5,y:.48,size:45,color:'#185b55'},title:{x:.5,y:.64,size:32,color:'#185b55'},hours:{x:.5,y:.76,size:25,color:'#185b55'},date:{x:.5,y:.83,size:25,color:'#185b55'}});
-const C={tab:'overview',batches:[],templates:[],loaded:false,busy:false,selected:null,course:{event_id:'',title:'',course_date:'',hours:3,threshold:80,naming:'both'},pos:cp(),image:'',templateId:'',templateName:'',field:'name',raw:[],rows:[],mapping:[0,1,2],format:'percent',sourceName:'',sourceLink:null,importStatus:null,reviewPage:0,attendanceDoc:{eventId:'',status:'idle'},importSeq:0,attendanceSeq:0,detail:null};
+const C={tab:'overview',batches:[],templates:[],loaded:false,busy:false,selected:null,course:{event_id:'',title:'',course_date:'',hours:3,threshold:80,naming:'both'},pos:cp(),image:'',templateId:'',templateName:'',field:'name',raw:[],rows:[],mapping:[-1,-1,-1],format:'percent',sourceName:'',sourceLink:null,importStatus:null,reviewPage:0,attendanceDoc:{eventId:'',status:'idle'},importSeq:0,attendanceSeq:0,detail:null};
 const ct=(a,b)=>L(a,b), cTitle=()=>ct('الشهادات التدريبية','Training certificates');
 const txt=(a,b)=>esc(ct(a,b)),cStatus=s=>ct(({flow_exported:'حزمة Power Automate جاهزة – لم يثبت الإرسال',flow_submitted:'تم التسليم عبر Power Automate',flow_review:'تحقق من سجل الإرسال',outlook_queued:'حزمة جاهزة – لم تُرسل',outlook_claimed:'قيد الإرسال – تحقق',outlook_submitted:'تم التسليم إلى Outlook',outlook_failed:'تعذر الإرسال',outlook_review:'تحقق قبل إعادة الإرسال',pending:'بانتظار الإصدار',issued:'صادرة',simulated:'محاكاة الإرسال',manual_sent:'إرسال موثق يدويًا',approved:'معتمدة',draft:'مسودة',importing:'استيراد غير مكتمل'})[s]||s,({flow_exported:'Power Automate batch prepared – not confirmed sent',flow_submitted:'Submitted via Power Automate',flow_review:'Check sending register',outlook_queued:'Package prepared – not sent',outlook_claimed:'Sending claim – check Outlook',outlook_submitted:'Submitted to Outlook',outlook_failed:'Not sent – retry allowed',outlook_review:'Review before retry',pending:'Pending PDF',issued:'Issued',simulated:'Simulated',manual_sent:'Manually recorded',approved:'Approved',draft:'Draft',importing:'Incomplete import'})[s]||s);
 const ci=s=>ct(({missing_name:'اسم ناقص',invalid_email:'بريد غير صالح',invalid_attendance:'نسبة حضور غير صالحة',below_threshold:'أقل من الحد',duplicate:'تكرار محتمل'})[s]||s,({missing_name:'Missing name',invalid_email:'Invalid email',invalid_attendance:'Invalid attendance',below_threshold:'Below threshold',duplicate:'Potential duplicate'})[s]||s);
@@ -32,7 +32,7 @@ function certEditor(){const a=C.course;const inp=(key,ar,en,type='text',extra=''
 }
 function certTemplatePanel(){return '<section class="card cert-designer"><h3>'+txt('قالب الشهادة والمعاينة','Template & preview')+'</h3><div class="grid2"><label>'+txt('رفع PNG أو JPG أو PDF','Upload PNG, JPG or PDF')+'<input id="cert-image" type="file" accept="image/png,image/jpeg,application/pdf" onchange="certImage(this.files[0])"></label><label>'+txt('قالب محفوظ','Saved template')+'<select onchange="certApplyTemplate(this.value)"><option value="">'+txt('اختيار قالب','Select template')+'</option>'+C.templates.map(t=>'<option value="'+t.id+'" '+(C.templateId===t.id?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></label></div><button class="small-btn" onclick="certDemoTemplate()">'+txt('استخدام قالب تجريبي','Use demo template')+'</button><div class="cert-canvas"><canvas id="cert-canvas" width="1200" height="800" aria-label="'+txt('معاينة الشهادة','Certificate preview')+'"></canvas></div><div class="cert-field-controls"><label>'+txt('الحقل','Field')+'<select id="cert-field" onchange="C.field=this.value;certPaint();certSyncFields()">'+[['name','اسم المتدرب','Participant'],['title','العنوان','Title'],['hours','الساعات','Hours'],['date','التاريخ','Date']].map(([k,a,b])=>'<option value="'+k+'" '+(C.field===k?'selected':'')+'>'+txt(a,b)+'</option>').join('')+'</select></label><label>'+txt('حجم الخط','Font size')+'<input id="cert-size" type="number" min="10" max="100" value="'+C.pos[C.field].size+'" oninput="certFieldEdit()"></label><label>'+txt('اللون','Color')+'<input id="cert-color" type="color" value="'+C.pos[C.field].color+'" oninput="certFieldEdit()"></label></div><p class="tiny">'+txt('انقر أو اسحب الحقل المحدد فوق القالب لتغيير موضعه.','Click or drag on the template to position the selected field.')+'</p><div class="controls"><input id="cert-template-name" placeholder="'+txt('اسم القالب','Template name')+'" value="'+esc(C.templateName)+'" oninput="C.templateName=this.value"><button class="small-btn" onclick="certSaveTemplate().catch(e=>alert(e.message))">'+txt('حفظ قالب جديد','Save new template')+'</button></div></section>';}
 function certTemplates(){return '<div class="cert-grid">'+certTemplatePanel()+'<section class="card"><h3>'+txt('القوالب المحفوظة','Saved templates')+'</h3>'+C.templates.map(t=>'<div class="entry row"><b>'+esc(t.name)+'</b><button class="small-btn" onclick="certApplyTemplate(\''+t.id+'\')">'+txt('معاينة','Preview')+'</button></div>').join('')+'</section></div>';}
-function certClearAttendance(){C.importSeq++;C.raw=[];C.rows=[];C.sourceName='';C.sourceLink=null;C.importStatus=null;C.reviewPage=0;}
+function certClearAttendance(){C.importSeq++;C.raw=[];C.rows=[];C.sourceName='';C.sourceLink=null;C.importStatus=null;C.reviewPage=0;C.mapping=[-1,-1,-1];C.format='percent';}
 function certAttendanceHtml(){
  if(!C.course.event_id)return '';
  const d=C.attendanceDoc;
@@ -61,12 +61,38 @@ async function certApprovedLink(eventId){
  if(C.course.event_id!==eventId||d.status!=='approved'||!d.url)throw Error(ct('ملف الحضور غير معتمد حالياً أو تغيرت الدورة.','Attendance file is not approved or the event changed.'));
  return d.url;
 }
+// Select participant columns by their headings, never by their position.
+function certHeader(value){return String(value??'').normalize('NFKC').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\p{L}\p{N}%٪]+/gu,' ').trim().replace(/\s+/g,' ');}
+function certHeaderScore(value,kind){
+ const h=certHeader(value);if(!h)return 0;
+ if(kind===0){
+  if(/(?:^| )(?:course|workshop|trainer|instructor|program|programme|event|college|department|faculty|supervisor|دوره|الدوره|ورشه|الورشه|مدرب|المدرب|مدربه|المدربه|برنامج|البرنامج|فعاليه|الفعاليه|كليه|الكليه|قسم|القسم|مشرف|المشرف)(?: |$)/.test(h))return 0;
+  if(/^(?:full name|student full name|participant full name|trainee full name|الاسم الكامل|الاسم الثلاثي|الاسم الرباعي|اسم الطالب الكامل|اسم الطالبه الكامل|اسم المتدرب الكامل)$/.test(h))return 100;
+  if(/(?:^| )(?:student|participant|trainee|attendee) (?:full )?name(?: |$)|(?:^| )name of (?:the )?(?:student|participant|trainee|attendee)(?: |$)|(?:^| )(?:اسم|الاسم) (?:الطالب|الطالبه|الطلبه|المتدرب|المتدربه|المشارك|المشاركه|الحاضر|الحاضره)(?: |$)/.test(h))return 90;
+  if(/^(?:name|full name|اسم|الاسم|اسمك|الاسم بالكامل)(?: (?:arabic|english|العربيه|الانجليزيه|باللغه العربيه|باللغه الانجليزيه))?$/.test(h))return 75;
+  if(/^(?:اسم|الاسم) (?:الجامعه|جامعه)$|^(?:university name|name of university)$/.test(h))return 0;
+  if(/(?:^| )(?:full name|اسمك|الاسم الكامل|الاسم الثلاثي|الاسم الرباعي)(?: |$)/.test(h))return 65;
+ }else if(kind===1){
+  if(/(?:^| )(?:trainer|instructor|supervisor|المدرب|المدربه|المشرف|المشرفه)(?: |$)/.test(h))return 0;
+  if(/^(?:email|e mail|email address|e mail address|البريد الالكتروني|بريد الكتروني|الايميل|ايميل|البريد الجامعي|بريد جامعي)$/.test(h))return 95;
+  if(/(?:^| )(?:email|e mail|البريد|بريد|الايميل|ايميل)(?: |$)/.test(h))return 75;
+ }else{
+  if(/(?:^| )(?:time|date|duration|hours|minutes|وقت|تاريخ|ساعات|دقائق|مده)(?: |$)/.test(h))return 0;
+  if(/(?:^| )(?:attendance percentage|attendance percent|attendance rate|attendance %|نسبه الحضور|نسبه حضور|النسبه المئويه للحضور|معدل الحضور|الحضور %|الحضور ٪)(?: |$)/.test(h))return 100;
+  if(/^(?:attendance|attendance %|الحضور|حضور)$/.test(h))return 65;
+ }
+ return 0;
+}
+function certDetectColumns(headers){
+ const used=new Set();return [0,1,2].map(kind=>{let index=-1,score=0;headers.forEach((h,i)=>{const n=certHeaderScore(h,kind);if(n>score&&!used.has(i)){index=i;score=n;}});if(index>=0)used.add(index);return index;});
+}
+function certUseApprovedList(){return C.mapping[2]===-1&&C.mapping[0]>=0;}
+function certChangeMapping(kind,value){const index=Number(value);if(index>=0&&C.mapping.some((v,i)=>i!==kind&&v===index)){alert(ct('لا يمكن استخدام العمود نفسه لأكثر من حقل.','The same column cannot be used for multiple fields.'));certRender();return;}C.mapping[kind]=index;C.reviewPage=0;C.rows=certEvaluate();certRender();}
 async function certParseImport(file,seq,eventId,link=null){
  const source=await readAttendance(file),raw=source.filter(r=>Array.isArray(r)&&r.some(v=>String(v??'').trim()));if(raw.length<2)throw Error(ct('الملف فارغ','Workbook is empty'));
  if(seq!==C.importSeq||eventId!==C.course.event_id)return;
  C.raw=raw;C.sourceName=file.name+(link?ct(' — ملف حضور معتمد',' — approved attendance file'):'');C.sourceLink=link;
- const h=raw[0].map(x=>String(x||'').toLowerCase());
- C.mapping=[h.findIndex(x=>/اسم|name/.test(x)),h.findIndex(x=>/بريد|email|e-mail/.test(x)),h.findIndex(x=>/حضور|attendance/.test(x))].map((x,i)=>x>=0?x:(i<h.length?i:-1));C.rows=certEvaluate();C.reviewPage=0;C.importStatus={kind:'success',name:file.name};
+ C.mapping=certDetectColumns(raw[0]);C.rows=certEvaluate();C.reviewPage=0;C.importStatus={kind:'success',name:file.name};
 }
 async function certImport(file,linked=false){
  if(!file)return;if(C.busy){alert(ct('انتظري انتهاء العملية الحالية ثم اختاري الملف مجدداً.','Wait for the current operation to finish, then select the file again.'));return;}const eventId=C.course.event_id,seq=certImportBegin(file.name);
@@ -100,14 +126,29 @@ function certImportStatusHtml(){
  if(state.kind==='loading')return '<div class="notice"><b>'+txt('جارٍ قراءة ملف الحضور…','Reading attendance file…')+'</b><p>'+esc(state.name)+'</p></div>';
  if(state.kind==='error')return '<div class="notice" role="alert"><b>'+txt('تعذر استيراد ملف الحضور','Unable to import attendance file')+'</b><p>'+esc(state.name)+'</p><p>'+esc(state.message)+'</p><p>'+txt('اختاري الملف مرة أخرى أو أعيدي حفظه بصيغة Excel (.xlsx).','Select the file again or save it as an Excel (.xlsx) workbook.')+'</p></div>';
  const n=C.rows.filter(r=>r.eligible).length;
- return '<div class="entry"><span class="tag success">'+txt('تم استيراد الملف','File imported')+'</span><p><b>'+esc(C.sourceName)+'</b></p><p>'+txt('عدد السجلات المقروءة','Records imported')+': <b>'+C.rows.length+'</b> · '+txt('المستحقون','Eligible')+': <b>'+n+'</b></p>'+(!n?'<p class="notice">'+txt('تمت قراءة الملف ولكن لا يوجد مستحقون. تحققي من أعمدة الاسم والبريد ونسبة الحضور في الأسفل.','File read successfully, but no recipients are eligible. Check the name, email and attendance column mappings below.')+'</p>':'')+'<button class="small-btn" onclick="certShowReview()">'+txt('عرض أسماء الطلبة','View participant list')+'</button></div>';
+ return '<div class="entry"><span class="tag success">'+txt('تم استيراد الملف','File imported')+'</span><p><b>'+esc(C.sourceName)+'</b></p><p>'+txt('عدد السجلات المقروءة','Records imported')+': <b>'+C.rows.length+'</b> · '+txt('المستحقون','Eligible')+': <b>'+n+'</b></p>'+(C.mapping[0]<0?'<p class="notice">'+txt('لم نتعرف على عمود اسم الطالب. حدديه من القائمة أدناه.','Student name column not recognized. Select it below.')+'</p>':'')+(!n?'<p class="notice">'+txt('تمت قراءة الملف ولكن لا يوجد مستحقون. تحققي من أعمدة الاسم والبريد ونسبة الحضور في الأسفل.','File read successfully, but no recipients are eligible. Check the name, email and attendance column mappings below.')+'</p>':'')+'<button class="small-btn" onclick="certShowReview()">'+txt('عرض أسماء الطلبة','View participant list')+'</button></div>';
 }
 function certShowReview(){const el=$('#cert-review');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});}
 function certImportStatusRefresh(){const el=$('#cert-import-status');if(el)el.innerHTML=certImportStatusHtml();}
 function certImportBegin(name){certClearAttendance();C.importStatus={kind:'loading',name};C.busy=true;if(view==='certificates')certRender();return C.importSeq;}
 function certImportFailure(name,error){C.raw=[];C.rows=[];C.sourceName='';C.sourceLink=null;C.reviewPage=0;C.importStatus={kind:'error',name,message:error?.message||String(error)};}
-function certMappings(){return '<div class="grid2">'+[['الاسم','Name'],['البريد','Email'],['الحضور','Attendance']].map(([a,b],i)=>'<label>'+txt(a,b)+'<select onchange="C.mapping['+i+']=Number(this.value);C.rows=certEvaluate();certReviewHtml();certPaint()"><option value="-1">'+txt('بدون','None')+'</option>'+C.raw[0].map((h,j)=>'<option value="'+j+'" '+(C.mapping[i]===j?'selected':'')+'>'+esc(h||j+1)+'</option>').join('')+'</select></label>').join('')+'<label>'+txt('تنسيق النسبة','Percentage format')+'<select onchange="C.format=this.value;C.rows=certEvaluate();certReviewHtml()"><option value="percent" '+(C.format==='percent'?'selected':'')+'>0–100</option><option value="fraction" '+(C.format==='fraction'?'selected':'')+'>0–1 (Excel %)</option></select></label></div>';}
-function certEvaluate(){let names=new Set(),emails=new Set();return C.raw.slice(1).filter(r=>r.some(v=>String(v??'').trim())).map(r=>{let [name,email,raw]=C.mapping.map(i=>String(r[i]??'').trim()),a=raw===''?null:Number(raw.replace('%',''));if(a!==null&&C.format==='fraction'&&!raw.endsWith('%'))a*=100;if(!Number.isFinite(a)||a<0||a>100)a=null;const issues=[],n=name.normalize('NFKC').toLowerCase().replace(/\s+/g,' '),e=email.toLowerCase(),valid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);if(!name)issues.push('missing_name');if(!valid)issues.push('invalid_email');if(a===null)issues.push('invalid_attendance');else if(a<C.course.threshold)issues.push('below_threshold');if(names.has(n)||(valid&&emails.has(e)))issues.push('duplicate');const eligible=!issues.some(i=>i!=='invalid_email');if(eligible){names.add(n);if(valid)emails.add(e);}return{name,email,attendance:a,eligible,issues};});}
+function certMappings(){
+ const label=(i)=>i===2?ct('غير موجود – القائمة المعتمدة','Not present – approved list'):ct('غير محدد','Not selected');
+ return '<div class="grid2">'+[['الاسم','Name'],['البريد','Email'],['نسبة الحضور','Attendance percentage']].map(([a,b],i)=>'<label>'+txt(a,b)+'<select onchange="certChangeMapping('+i+',this.value)"><option value="-1" '+(C.mapping[i]===-1?'selected':'')+'>'+esc(label(i))+'</option>'+C.raw[0].map((h,j)=>String(h??'').trim()?'<option value="'+j+'" '+(C.mapping[i]===j?'selected':'')+'>'+esc(h)+'</option>':'').join('')+'</select></label>').join('')+(C.mapping[2]>=0?'<label>'+txt('تنسيق النسبة','Percentage format')+'<select onchange="C.format=this.value;C.rows=certEvaluate();certReviewHtml()"><option value="percent" '+(C.format==='percent'?'selected':'')+'>0–100</option><option value="fraction" '+(C.format==='fraction'?'selected':'')+'>0–1 (Excel %)</option></select></label>':'')+'</div>'+ (certUseApprovedList()?'<p class="notice">'+txt('لا يوجد عمود نسبة الحضور: تعتمد الأهلية على القائمة المعتمدة بعد تأكيدها، دون تسجيل نسبة افتراضية.','No attendance percentage column: eligibility is based on the confirmed approved list; no percentage is assumed.')+'</p>':'');
+}
+function certEvaluate(){
+ let names=new Set(),emails=new Set(),approved=certUseApprovedList();
+ const digits=s=>s.replace(/[٠-٩]/g,x=>String(x.charCodeAt(0)-1632)).replace(/[۰-۹]/g,x=>String(x.charCodeAt(0)-1776)).replace(/٫/g,'.').replace(/٪/g,'%');
+ return C.raw.slice(1).filter(r=>C.mapping.some(i=>i>=0&&String(r[i]??'').trim())).map(r=>{
+  let [name,email,raw]=C.mapping.map(i=>i<0?'':String(r[i]??'').trim());raw=digits(raw);
+  let a=approved||raw===''?null:Number(raw.replace('%',''));if(a!==null&&C.format==='fraction'&&!raw.endsWith('%'))a*=100;if(!Number.isFinite(a)||a<0||a>100)a=null;
+  const issues=[],n=name.normalize('NFKC').toLowerCase().replace(/\s+/g,' '),e=email.toLowerCase(),valid=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if(!name)issues.push('missing_name');if(!valid)issues.push('invalid_email');
+  if(!approved){if(a===null)issues.push('invalid_attendance');else if(a<C.course.threshold)issues.push('below_threshold');}
+  if(names.has(n)||(valid&&emails.has(e)))issues.push('duplicate');
+  const eligible=!issues.some(i=>i!=='invalid_email');if(eligible){names.add(n);if(valid)emails.add(e);}return{name,email,attendance:a,eligible,issues};
+ });
+}
 const certReviewSize=100;
 function certReviewPage(step){C.reviewPage=Math.max(0,Math.min(Math.ceil(C.rows.length/certReviewSize)-1,C.reviewPage+step));certReviewHtml();}
 function certReview(){let n=C.rows.filter(r=>r.eligible).length;const pages=Math.max(1,Math.ceil(C.rows.length/certReviewSize));C.reviewPage=Math.min(C.reviewPage,pages-1);const start=C.reviewPage*certReviewSize;return '<p>'+txt('الإجمالي','Total')+': <b>'+C.rows.length+'</b> · '+txt('المستحقون','Eligible')+': <b>'+n+'</b> · '+txt('الموقوفون','Blocked')+': <b>'+(C.rows.length-n)+'</b></p><p class="tiny">'+txt('يتم التحقق النهائي من التكرار بين الدفعات على الخادم.','Cross-batch duplicates are checked again on the server.')+'</p>'+(C.rows.length?'<div class="tablewrap cert-scroll"><table><thead><tr><th>'+txt('الاسم','Name')+'</th><th>'+txt('البريد','Email')+'</th><th>%</th><th>'+txt('الاستحقاق','Eligibility')+'</th><th>'+txt('الملاحظات','Notes')+'</th></tr></thead><tbody>'+C.rows.slice(start,start+certReviewSize).map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.email)+'</td><td>'+esc(r.attendance??'—')+'</td><td><span class="tag '+(r.eligible?'success':'warning')+'">'+(r.eligible?txt('مستحق','Eligible'):txt('موقوف','Blocked'))+'</span></td><td>'+esc(r.issues.map(ci).join(' · '))+'</td></tr>').join('')+'</tbody></table></div>'+(pages>1?'<div class="controls"><button class="small-btn" '+(!C.reviewPage?'disabled':'')+' onclick="certReviewPage(-1)">'+txt('السابق','Previous')+'</button><span>'+txt('عرض','Showing')+' '+(start+1)+'–'+Math.min(start+certReviewSize,C.rows.length)+' / '+C.rows.length+'</span><button class="small-btn" '+(C.reviewPage===pages-1?'disabled':'')+' onclick="certReviewPage(1)">'+txt('التالي','Next')+'</button></div>':''):'');}
@@ -130,14 +171,14 @@ const certImportGroup=300,certOutlookGroup=500;
 async function certIssue(){
  if(C.busy)return;let created=null;
  try{
-  const a={...C.course},rows=C.rows.map(({name,email,attendance})=>({name,email,attendance})),source=C.sourceLink?{attendance_document_url:C.sourceLink}:{};
+  const approvedList=certUseApprovedList(),a={...C.course},rows=C.rows.map(({name,email,attendance})=>({name,email,attendance})),source=C.sourceLink?{attendance_document_url:C.sourceLink}:{};
   if(!a.title.trim()||!a.course_date.trim()||!(a.hours>0)||a.threshold<0||a.threshold>100||!C.rows.some(r=>r.eligible)||!C.image)throw Error(ct('أكمل البيانات والقالب وقائمة المستحقين','Complete the course, template and eligible list'));
-  if(!confirm(ct('تأكيد إصدار الشهادات للمستحقين؟','Confirm issuance for eligible participants?')))return;
+  if(!confirm(approvedList?ct('لا توجد نسبة حضور. هل تؤكدين أن هذه قائمة الحضور المعتمدة وأن جميع الأسماء المستوفية للضوابط تستحق الشهادة؟','No attendance percentage. Confirm this is the approved attendance list and all valid listed names are eligible?'):ct('تأكيد إصدار الشهادات للمستحقين؟','Confirm issuance for eligible participants?')))return;
   C.busy=true;const button=$('#cert-issue');if(button)button.disabled=true;
   const tid=C.templateId||await certSaveTemplate(true),large=rows.length>certImportGroup;
   const progress=n=>{const msg=$('#cert-message');if(msg)msg.textContent=ct('حفظ سجلات الحضور ','Importing attendance ')+n+' / '+rows.length;};
   progress(0);
-  created=await api(certBase+'/batches','POST',{...a,template_id:tid,rows:rows.slice(0,certImportGroup),...source,...(large?{importing:true}:{})});
+  created=await api(certBase+'/batches','POST',{...a,template_id:tid,rows:rows.slice(0,certImportGroup),...source,...(approvedList?{approved_attendance_list:true}:{}),...(large?{importing:true}:{})});
   if(large){
    const path=certBase+'/batches/'+created.id;
    for(let offset=certImportGroup;offset<rows.length;offset+=certImportGroup){progress(offset);await api(path+'/append','POST',{offset,rows:rows.slice(offset,offset+certImportGroup),...source});}
