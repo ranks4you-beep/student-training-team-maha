@@ -22,7 +22,7 @@ async function reload(){
   [M,events,tasks,users,team]=next;workspaceRevision=revision.revision;
   syncAuthShell();render();
 }
-function navigate(v){if(v==='users'&&!isLeader())v='dashboard';if(v!=='events')filterProgram='all';view=v;closeDrawer();toggleUserMenu(false);render();window.scrollTo(0,0)}
+function navigate(v){if(v!=='certificates'&&typeof certSignClear==='function'){if(C.tab==='sign'&&C.busy)return;certSignClear();}if(v==='users'&&!isLeader())v='dashboard';if(v!=='events')filterProgram='all';view=v;closeDrawer();toggleUserMenu(false);render();window.scrollTo(0,0)}
 function setContent(html,title){$('#heading').textContent=tr(title);$('#content').innerHTML=html;applyPermissions()}
 function card(label,n){return ui`<div class="stat"><strong>${n}</strong><span class="tiny">${esc(tr(label))}</span></div>`}
 function status(s){return ui`<span class="tag ${s==='مغلقة'||s==='مكتمل'?'success':s==='منتهية'?'warning':''}">${esc(tr(s))}</span>`}
@@ -87,4 +87,5 @@ function showConnectionError(error){connectionError=error;setContent(ui`<div cla
 applyLanguage();
 $('#languageToggle').addEventListener('click',()=>setLanguage(language==='ar'?'en':'ar'));
 window.addEventListener('DOMContentLoaded',()=>{applyLanguage();reload().catch(showConnectionError)});
-</script><script src="/static/home.js"></script><script src="/static/workspace-auth.js"></script><script src="/static/certificate-files.js?v=20261227-columns1"></script><script src="/static/certificates.js?v=20261230-status3"></script><script src="/static/workspace-sync.js"></script></body></html>
+</script><script src="/static/home.js"></script><script src="/static/workspace-auth.js"></script><script src="/static/certificate-files.js?v=20261227-columns1"></script><script src="/static/certificates.js?v=20261231-signing1"></script><script src="/static/workspace-sync.js"></script></body></html>
+
