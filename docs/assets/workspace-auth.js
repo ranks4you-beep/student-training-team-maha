@@ -11,7 +11,7 @@ function applyPermissions(){
   document.querySelectorAll('#content button[onclick],#modalBody button[onclick]').forEach(button=>{
     const action=button.getAttribute('onclick');
     if(/eventForm\(|removeEvent\(|taskForm\(|deleteTask\(/.test(action)&&!canManage())button.hidden=true;
-    if(/userForm\(|assignPrograms\(|closeActivity\(/.test(action)&&!isLeader())button.hidden=true;
+    if(/userForm\(|closeActivity\(/.test(action)&&!isLeader())button.hidden=true;
     if(button.hidden)button.classList.add('auth-forbidden');
 
   });
@@ -24,4 +24,5 @@ async function logout(){
   try{await api('/auth/logout','POST');trainingClearSession();location.replace(trainingPage('login.html'));}
   catch(error){alert(error.message);button.disabled=false;}
 }
+
 
