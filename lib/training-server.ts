@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { assets } from './training-assets';
+import { approvalRoute } from './document-approvals.mjs';
 import { certificateRoute } from './certificates.mjs';
 import { outlookRoute } from './outlook-delivery.mjs';
 
@@ -274,10 +275,11 @@ async function dispatch(request: Request) {
         ]);return json({id:ident});
       }
       if(method==='PUT'&&id) {
-        const old=await get(db,'SELECT status FROM events WHERE id=?',id);if(!old) fail(404,'غير موجود');
+        const old=await get(db,'SELECT status,program_id FROM events WHERE id=?',id);if(!old) fail(404,'غير موجود');
+        if(user!.role!=='admin'&&Number(old.program_id)!==Number(e.program_id)) fail(403,'Only administrators can move an existing event between programs.');
         if(old.status==='مغلقة'&&user!.role!=='admin') fail(403,'Only the leader can reopen a closed event.');
         if(e.status==='مغلقة'&&user!.role!=='admin') fail(403,'Only the leader can close an event.');
-        const updated=await statement(db,`UPDATE events SET name=?,program_id=?,start=?,end=?,schedule=?,days=?,custom_dates=?,time_start=?,time_end=?,owner=?,status=? WHERE id=? AND (status<>'مغلقة' OR ?='admin') AND (?<>'مغلقة' OR (SELECT COUNT(*) FROM documents WHERE event_id=? AND present=1 AND approved=1)=4)`,...eventValues(e),id,user!.role,e.status,id).run();
+        const updated=await statement(db,`UPDATE events SET name=?,program_id=?,start=?,end=?,schedule=?,days=?,custom_dates=?,time_start=?,time_end=?,owner=?,status=? WHERE id=? AND (program_id=? OR ?='admin') AND (status<>'مغلقة' OR ?='admin') AND (?<>'مغلقة' OR (SELECT COUNT(*) FROM documents WHERE event_id=? AND present=1 AND approved=1)=4)`,...eventValues(e),id,e.program_id,user!.role,user!.role,e.status,id).run();
         if(!updated.meta.changes) fail(409,'Approve the four documents before closing an event.');
         await audit(db,user!,'update','event',id).run();return json({ok:true});
       }
@@ -301,21 +303,7 @@ async function dispatch(request: Request) {
       if(method==='PUT'&&id) {await db.batch([statement(db,'UPDATE tasks SET title=?,owner=?,due=?,priority=?,status=?,event_id=?,notes=?,assignee_id=? WHERE id=?',...taskValues(t),id),audit(db,user!,'update','task',id)]);return json({ok:true});}
     }
   }
-  const docMatch=path.match(/^\/api\/documents\/([a-f0-9]{32})(?:\/(.+))?$/);
-  if(docMatch) {
-    const id=docMatch[1],kind=docMatch[2]?decodeURIComponent(docMatch[2]):null;
-    if(method==='GET'&&!kind) return json(await all(db,'SELECT * FROM documents WHERE event_id=?',id));
-    if(method==='PUT'&&kind) {
-      requireRole(user!,['admin','coordinator']);if(!DOCS.includes(kind)) fail(400,'Please check the entered values.');
-      if(typeof v.present!=='boolean'||typeof v.approved!=='boolean') fail(400,'Please check the entered values.');
-      if(v.approved&&!v.present) fail(400,'لا يمكن اعتماد ملف غير موجود');
-      const link=text(v.url??'',2048).trim();
-      if(link) {try{if(!['https:','http:'].includes(new URL(link).protocol)) fail(400,'Use a valid HTTP or HTTPS file link.');}catch{fail(400,'Use a valid HTTP or HTTPS file link.');}}
-      const updated=await statement(db,`UPDATE documents SET present=?,approved=?,url=? WHERE event_id=? AND kind=? AND (SELECT status FROM events WHERE id=?)<>'مغلقة' AND (?='admin' OR (approved=0 AND ?=0))`,Number(v.present),Number(v.approved),v.present?link:'',id,kind,id,user!.role,Number(v.approved)).run();
-      if(!updated.meta.changes) fail(409,'Document is closed, approved, or unavailable.');
-      await audit(db,user!,'review','document',id+':'+kind).run();return json({ok:true});
-    }
-  }
+  const approval=await approvalRoute(db,user,path,method,v);if(approval)return approval;
   fail(404,'Not found.');
 }
 
@@ -335,3 +323,4 @@ export async function handle(request: Request): Promise<Response> {
   headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   return new Response(response.body,{status:response.status,headers});
 }
+

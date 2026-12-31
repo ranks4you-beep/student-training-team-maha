@@ -11,22 +11,12 @@ function applyPermissions(){
   document.querySelectorAll('#content button[onclick],#modalBody button[onclick]').forEach(button=>{
     const action=button.getAttribute('onclick');
     if(/eventForm\(|removeEvent\(|taskForm\(|deleteTask\(/.test(action)&&!canManage())button.hidden=true;
-    if(/userForm\(|closeActivity\(/.test(action)&&!isLeader())button.hidden=true;
+    if(/userForm\(|assignPrograms\(|closeActivity\(/.test(action)&&!isLeader())button.hidden=true;
     if(button.hidden)button.classList.add('auth-forbidden');
-    const documentMatch=action.match(/saveDoc\('[^']+',\s*(\d+)/);
-    if(documentMatch){
-      const index=documentMatch[1];
-      const approved=document.getElementById('a'+index)?.checked;
-      if(!canManage()||(!isLeader()&&approved))button.disabled=true;
-    }
+
   });
   document.querySelectorAll('#content select[onchange*="setTaskStatus"]').forEach(select=>select.disabled=!canUpdateTasks());
-  document.querySelectorAll('#modalBody input[id^="a"]').forEach(input=>{if(!isLeader())input.disabled=true;});
-  document.querySelectorAll('#modalBody input[id^="p"],#modalBody input[id^="u"]').forEach(input=>{
-    const index=input.id.slice(1);
-    if(!/^\d+$/.test(index))return;
-    if(!canManage()||(!isLeader()&&document.getElementById('a'+index)?.checked))input.disabled=true;
-  });
+
 }
 function onLanguageChanged(){syncAuthShell();applyPermissions();}
 async function logout(){
@@ -34,3 +24,4 @@ async function logout(){
   try{await api('/auth/logout','POST');location.replace('/login');}
   catch(error){alert(error.message);button.disabled=false;}
 }
+
